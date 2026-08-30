@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StrKey } from "@stellar/stellar-sdk";
 import type { AssetDetail } from "@/types";
 import { assetToken } from "@/lib/contracts";
 import { useWallet } from "@/hooks/useWallet";
 import { useTx } from "@/hooks/useTx";
 import { useCompliance } from "@/hooks/useCompliance";
+import { usePendingTx } from "@/hooks/usePendingTx";
 import { formatTokenAmount, formatRawPlain, parseTokenAmount } from "@/lib/format";
 import { TxProgress } from "@/components/ui/TxProgress";
 import { ComplianceBadge } from "@/components/compliance/ComplianceBadge";
@@ -28,10 +29,26 @@ export function TransferPanel({ asset, balance, onTransferred }: TransferPanelPr
   const { metadata } = asset;
   const compliance = useCompliance(metadata.complianceContract, address);
   const tx = useTx();
+  const pendingTx = usePendingTx(`rwa.pending_tx.${asset.tokenContract}`, asset.tokenContract);
 
   const [to, setTo] = useState("");
   const [amount, setAmount] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Persist relevant phase changes to localStorage so a refresh can show the
+  // correct state. Clear on terminal phases after a brief delay so the user
+  // sees the result first.
+  useEffect(() => {
+    const { phase, hash } = tx;
+    if (phase === "submitting" || phase === "confirming") {
+      pendingTx.save(phase, hash);
+    } else if (phase === "success") {
+      pendingTx.save(phase, hash);
+    } else if (phase === "error" || phase === "idle") {
+      pendingTx.clear();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tx.phase, tx.hash]);
 
   const trimmedTo = to.trim();
   const recipientFormatValid =
@@ -115,6 +132,21 @@ export function TransferPanel({ asset, balance, onTransferred }: TransferPanelPr
 
   return (
     <div className="space-y-4">
+      {/* Restored pending tx banner — shown when tx is idle on mount but localStorage
+          has a saved in-flight or completed transaction for this asset. */}
+      {tx.phase === "idle" && pendingTx.saved && (
+        <TxProgress
+          phase={pendingTx.saved.phase}
+          hash={pendingTx.saved.hash}
+          error={null}
+          onDismiss={pendingTx.clear}
+          successMessage={
+            pendingTx.saved.phase === "confirming"
+              ? "A transaction was submitted before your last refresh — it may already be confirmed."
+              : "Transfer confirmed."
+          }
+        />
+      )}
       <div className="flex items-center justify-between">
         <span className="text-sm text-base-100/50">Your balance</span>
         <span className="font-semibold text-base-100">
