@@ -60,6 +60,7 @@ const BASE_WALLET: ReturnType<typeof useWallet> = {
   network: "testnet" as const,
   walletNetwork: null,
   networkUnknown: false,
+  networkMismatch: false,
   error: null,
   setNetwork: jest.fn(),
   sign: jest.fn(),
@@ -245,6 +246,46 @@ describe("ConnectButton", () => {
 
       expect(disconnect).toHaveBeenCalledTimes(1);
       expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    });
+  });
+
+  // ── state 7: network mismatch banner ─────────────────────────────────
+  describe("network mismatch banner", () => {
+    const ADDRESS = "GABCDEF1234ABCDEF1234ABCDEF1234ABCDEF1234ABCDEF1234ABCDEF";
+
+    it("does not show the mismatch banner when networkMismatch is false", () => {
+      setup({ address: ADDRESS, networkMismatch: false, walletNetwork: "testnet" });
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("shows the mismatch banner when networkMismatch is true", () => {
+      setup({
+        address: ADDRESS,
+        networkMismatch: true,
+        walletNetwork: "mainnet",
+        network: "testnet",
+      });
+      const alert = screen.getByRole("alert");
+      expect(alert).toBeInTheDocument();
+      expect(alert).toHaveTextContent(/mainnet/i);
+      expect(alert).toHaveTextContent(/testnet/i);
+    });
+
+    it("mismatch banner mentions both wallet and app networks", () => {
+      setup({
+        address: ADDRESS,
+        networkMismatch: true,
+        walletNetwork: "mainnet",
+        network: "testnet",
+      });
+      const alert = screen.getByRole("alert");
+      expect(alert).toHaveTextContent("Wallet is on");
+      expect(alert).toHaveTextContent("Switch to");
+    });
+
+    it("does not show mismatch banner when disconnected", () => {
+      setup({ address: null, networkMismatch: false });
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
   });
 });

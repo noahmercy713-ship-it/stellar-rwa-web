@@ -13,7 +13,7 @@ import { Spinner } from "@/components/ui/Spinner";
  * inspect on the explorer, or disconnect.
  */
 export function ConnectButton() {
-  const { address, connect, disconnect, connecting, installed, network, error } = useWallet();
+  const { address, connect, disconnect, connecting, installed, network, error, networkMismatch, walletNetwork } = useWallet();
   const [open, setOpen] = useState(false);
 
   if (!address) {
@@ -58,57 +58,69 @@ export function ConnectButton() {
   }
 
   return (
-    <div className="relative">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="btn-secondary"
-        aria-expanded={open}
-        aria-haspopup="menu"
-      >
-        <span className="h-2 w-2 rounded-full bg-brand-400" />
-        <span className="font-mono text-xs">{truncateAddress(address)}</span>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={open ? "rotate-180 transition" : "transition"}>
-          <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
+    <div className="flex flex-col items-end gap-2">
+      <div className="relative">
+        <button
+          onClick={() => setOpen((v) => !v)}
+          className="btn-secondary"
+          aria-expanded={open}
+          aria-haspopup="menu"
+        >
+          <span className="h-2 w-2 rounded-full bg-brand-400" />
+          <span className="font-mono text-xs">{truncateAddress(address)}</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={open ? "rotate-180 transition" : "transition"}>
+            <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
 
-      {open && (
-        <>
-          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div
-            role="menu"
-            className="absolute right-0 z-20 mt-2 w-64 animate-fade-in rounded-2xl border border-white/10 bg-base-850 p-3 shadow-2xl shadow-black/40"
-          >
-            <div className="mb-2 rounded-xl bg-base-950/60 p-3">
-              <div className="mb-1 flex items-center justify-between">
-                {/* #218 a11y: bumped from /40 to /55 for WCAG AA contrast */}
-                <span className="text-[10px] font-medium uppercase tracking-wide text-base-100/55">
-                  Connected · {network}
-                </span>
-                <CopyButton value={address} />
+        {open && (
+          <>
+            <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+            <div
+              role="menu"
+              className="absolute right-0 z-20 mt-2 w-64 animate-fade-in rounded-2xl border border-white/10 bg-base-850 p-3 shadow-2xl shadow-black/40"
+            >
+              <div className="mb-2 rounded-xl bg-base-950/60 p-3">
+                <div className="mb-1 flex items-center justify-between">
+                  {/* #218 a11y: bumped from /40 to /55 for WCAG AA contrast */}
+                  <span className="text-[10px] font-medium uppercase tracking-wide text-base-100/55">
+                    Connected · {network}
+                  </span>
+                  <CopyButton value={address} />
+                </div>
+                <p className="break-all font-mono text-xs text-base-100/80">{address}</p>
               </div>
-              <p className="break-all font-mono text-xs text-base-100/80">{address}</p>
+              {/* #215 a11y: btn-secondary carries focus-visible ring; inline links get explicit ring */}
+              <a
+                href={explorerAccountUrl(network, address)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block rounded-lg px-3 py-2 text-sm text-base-100/70 hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-inset"
+              >
+                View on Stellar Expert ↗
+              </a>
+              <button
+                onClick={() => {
+                  disconnect();
+                  setOpen(false);
+                }}
+                className="block w-full rounded-lg px-3 py-2 text-left text-sm text-red-300 hover:bg-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-inset"
+              >
+                Disconnect
+              </button>
             </div>
-            {/* #215 a11y: btn-secondary carries focus-visible ring; inline links get explicit ring */}
-            <a
-              href={explorerAccountUrl(network, address)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block rounded-lg px-3 py-2 text-sm text-base-100/70 hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-inset"
-            >
-              View on Stellar Expert ↗
-            </a>
-            <button
-              onClick={() => {
-                disconnect();
-                setOpen(false);
-              }}
-              className="block w-full rounded-lg px-3 py-2 text-left text-sm text-red-300 hover:bg-red-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-inset"
-            >
-              Disconnect
-            </button>
-          </div>
-        </>
+          </>
+        )}
+      </div>
+
+      {networkMismatch && (
+        <div
+          role="alert"
+          className="max-w-xs rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-right text-xs text-amber-300"
+        >
+          Wallet is on <strong>{walletNetwork}</strong>. Switch to{" "}
+          <strong>{network}</strong> to transact.
+        </div>
       )}
     </div>
   );

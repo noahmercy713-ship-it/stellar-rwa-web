@@ -40,6 +40,11 @@ interface WalletContextValue {
    * stale, so writes are blocked until this clears.
    */
   networkUnknown: boolean;
+  /**
+   * True when connected, the wallet's network is known, but it differs from
+   * the app's configured network. Writes are blocked when this is true.
+   */
+  networkMismatch: boolean;
   installed: boolean;
   connecting: boolean;
   error: string | null;
@@ -65,6 +70,7 @@ const DISCONNECTED_WALLET: WalletContextValue = {
   network: DEFAULT_NETWORK,
   walletNetwork: null,
   networkUnknown: false,
+  networkMismatch: false,
   installed: false,
   connecting: false,
   error: "The wallet failed to load.",
@@ -246,6 +252,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   );
 
   const networkUnknown = Boolean(address) && walletNetwork === null;
+  const networkMismatch =
+    Boolean(address) && walletNetwork !== null && walletNetwork !== network;
 
   const sign = useCallback(
     (xdr: string) => {
@@ -257,9 +265,16 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           new Error("Can't verify your wallet's network. Reconnect and try again."),
         );
       }
+      if (networkMismatch) {
+        return Promise.reject(
+          new Error(
+            `Your wallet is on ${walletNetwork} but the app is configured for ${network}. Switch your wallet network to ${network} to continue.`,
+          ),
+        );
+      }
       return signTx(xdr, networkPassphrase(network), addressRef.current);
     },
-    [network, networkUnknown],
+    [network, networkUnknown, networkMismatch, walletNetwork],
   );
 
   const writeCtx = useCallback(
@@ -268,9 +283,14 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       if (networkUnknown) {
         throw new Error("Can't verify your wallet's network. Reconnect and try again.");
       }
+      if (networkMismatch) {
+        throw new Error(
+          `Your wallet is on ${walletNetwork} but the app is configured for ${network}. Switch your wallet network to ${network} to continue.`,
+        );
+      }
       return { network, source: addressRef.current, sign, onPhase };
     },
-    [network, sign, networkUnknown],
+    [network, sign, networkUnknown, networkMismatch, walletNetwork],
   );
 
   const value = useMemo<WalletContextValue>(
@@ -279,6 +299,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       network,
       walletNetwork,
       networkUnknown,
+      networkMismatch,
       installed,
       connecting,
       error,
@@ -293,6 +314,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       network,
       walletNetwork,
       networkUnknown,
+      networkMismatch,
       installed,
       connecting,
       error,

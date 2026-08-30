@@ -126,4 +126,102 @@ describe("useWallet", () => {
     expect(result.current.address).toBe("GNEWLYCONNECTED");
     expect(localStorage.getItem(STORAGE_KEY)).toBe("1");
   });
+
+  describe("networkMismatch", () => {
+    it("is false when not connected", async () => {
+      (isFreighterInstalled as jest.Mock).mockResolvedValue(false);
+
+      const wrapper = ({ children }: { children: React.ReactNode }) => (
+        <WalletProvider>{children}</WalletProvider>
+      );
+      const { result } = renderHook(() => useWallet(), { wrapper });
+
+      await waitFor(() => expect(isFreighterInstalled).toHaveBeenCalled());
+      expect(result.current.networkMismatch).toBe(false);
+    });
+
+    it("is false when wallet is on the same network as the app", async () => {
+      localStorage.setItem(STORAGE_KEY, "1");
+      (isFreighterInstalled as jest.Mock).mockResolvedValue(true);
+      (getConnectedAddress as jest.Mock).mockResolvedValue("GADDR123");
+      (getWalletNetwork as jest.Mock).mockResolvedValue("testnet");
+
+      const wrapper = ({ children }: { children: React.ReactNode }) => (
+        <WalletProvider>{children}</WalletProvider>
+      );
+      const { result } = renderHook(() => useWallet(), { wrapper });
+
+      await waitFor(() => expect(result.current.address).toBe("GADDR123"));
+      expect(result.current.networkMismatch).toBe(false);
+    });
+
+    it("is true when connected wallet is on a different network than the app", async () => {
+      localStorage.setItem(STORAGE_KEY, "1");
+      (isFreighterInstalled as jest.Mock).mockResolvedValue(true);
+      (getConnectedAddress as jest.Mock).mockResolvedValue("GADDR123");
+      // Wallet reports mainnet but app's default is testnet
+      (getWalletNetwork as jest.Mock).mockResolvedValue("mainnet");
+
+      const wrapper = ({ children }: { children: React.ReactNode }) => (
+        <WalletProvider>{children}</WalletProvider>
+      );
+      const { result } = renderHook(() => useWallet(), { wrapper });
+
+      await waitFor(() => expect(result.current.address).toBe("GADDR123"));
+      expect(result.current.walletNetwork).toBe("mainnet");
+      expect(result.current.networkMismatch).toBe(true);
+    });
+
+    it("is false when walletNetwork is null (unknown)", async () => {
+      localStorage.setItem(STORAGE_KEY, "1");
+      (isFreighterInstalled as jest.Mock).mockResolvedValue(true);
+      (getConnectedAddress as jest.Mock).mockResolvedValue("GADDR123");
+      (getWalletNetwork as jest.Mock).mockResolvedValue(null);
+
+      const wrapper = ({ children }: { children: React.ReactNode }) => (
+        <WalletProvider>{children}</WalletProvider>
+      );
+      const { result } = renderHook(() => useWallet(), { wrapper });
+
+      await waitFor(() => expect(result.current.address).toBe("GADDR123"));
+      // networkUnknown handles this case; networkMismatch should remain false
+      expect(result.current.networkMismatch).toBe(false);
+    });
+
+    it("sign() rejects with mismatch message when networkMismatch is true", async () => {
+      localStorage.setItem(STORAGE_KEY, "1");
+      (isFreighterInstalled as jest.Mock).mockResolvedValue(true);
+      (getConnectedAddress as jest.Mock).mockResolvedValue("GADDR123");
+      (getWalletNetwork as jest.Mock).mockResolvedValue("mainnet");
+
+      const wrapper = ({ children }: { children: React.ReactNode }) => (
+        <WalletProvider>{children}</WalletProvider>
+      );
+      const { result } = renderHook(() => useWallet(), { wrapper });
+
+      await waitFor(() => expect(result.current.networkMismatch).toBe(true));
+
+      await expect(result.current.sign("somexdr")).rejects.toThrow(
+        /Your wallet is on mainnet but the app is configured for testnet/,
+      );
+    });
+
+    it("writeCtx() throws with mismatch message when networkMismatch is true", async () => {
+      localStorage.setItem(STORAGE_KEY, "1");
+      (isFreighterInstalled as jest.Mock).mockResolvedValue(true);
+      (getConnectedAddress as jest.Mock).mockResolvedValue("GADDR123");
+      (getWalletNetwork as jest.Mock).mockResolvedValue("mainnet");
+
+      const wrapper = ({ children }: { children: React.ReactNode }) => (
+        <WalletProvider>{children}</WalletProvider>
+      );
+      const { result } = renderHook(() => useWallet(), { wrapper });
+
+      await waitFor(() => expect(result.current.networkMismatch).toBe(true));
+
+      expect(() => result.current.writeCtx()).toThrow(
+        /Your wallet is on mainnet but the app is configured for testnet/,
+      );
+    });
+  });
 });

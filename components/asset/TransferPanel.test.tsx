@@ -37,11 +37,31 @@ const asset = {
 } as AssetDetail;
 
 function setup() {
-  mockUseWallet.mockReturnValue({ address: SENDER } as ReturnType<typeof useWallet>);
+  mockUseWallet.mockReturnValue({ address: SENDER, networkMismatch: false, walletNetwork: "testnet", network: "testnet" } as ReturnType<typeof useWallet>);
   mockUseCompliance.mockImplementation((_complianceId, address) => ({
     data: address === RECIPIENT
       ? { allowed: false, status: "Rejected", record: null }
       : { allowed: true, status: "Approved", record: null },
+    loading: false,
+    error: null,
+    refetch: jest.fn(),
+  }));
+  mockUseTx.mockReturnValue({
+    phase: "idle",
+    hash: null,
+    error: null,
+    pending: false,
+    run: jest.fn(),
+    reset: jest.fn(),
+  });
+
+  render(<TransferPanel asset={asset} balance={100n} />);
+}
+
+function setupWithMismatch() {
+  mockUseWallet.mockReturnValue({ address: SENDER, networkMismatch: true, walletNetwork: "mainnet", network: "testnet" } as ReturnType<typeof useWallet>);
+  mockUseCompliance.mockImplementation(() => ({
+    data: null,
     loading: false,
     error: null,
     refetch: jest.fn(),
@@ -95,5 +115,18 @@ describe("TransferPanel", () => {
         "Recipient isn't KYC-approved for this asset and can't receive a transfer.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("shows a network mismatch alert instead of the transfer form when networkMismatch is true", () => {
+    setupWithMismatch();
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toBeInTheDocument();
+    expect(alert).toHaveTextContent(/mainnet/i);
+    expect(alert).toHaveTextContent(/testnet/i);
+    expect(alert).toHaveTextContent(/configured for/i);
+    // The transfer form should not be rendered
+    expect(screen.queryByLabelText("Recipient address")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Amount")).not.toBeInTheDocument();
   });
 });
